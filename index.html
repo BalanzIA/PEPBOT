@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verificador PEP Argentina</title>
+<meta name="claude:search" content="Herramienta web para determinar si un cargo o función encuadra como Persona Expuesta Políticamente (PEP) según la normativa argentina de la UIF. Se completa un formulario para una persona o se carga un CSV con varias, y devuelve PEP, no PEP o revisión humana con el artículo citado y la vigencia. Estilo sobrio de formulario y tabla. También: verificador de PEP, PLA/FT, compliance.">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1b1f24;--mut:#5b6572;--line:#d9dee5;--acc:#2f4a9e;--pep:#b42318;--pepbg:#fdecea;--no:#16794c;--nobg:#e6f4ec;--rev:#9a5b00;--revbg:#fff3df}
+@media (prefers-color-scheme:dark){:root{--bg:#14171c;--card:#1d2128;--ink:#e8ebef;--mut:#a0a9b5;--line:#343b45;--acc:#8ea6f2;--pep:#ff9b92;--pepbg:#3a1d1a;--no:#6fd4a0;--nobg:#16301f;--rev:#f2bd6b;--revbg:#38290f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{max-width:1000px;margin:0 auto;padding:24px 16px 8px}
+h1{margin:0 0 4px;font-size:1.5rem}
+.sub{margin:0;color:var(--mut);font-size:.92rem}
+.warn{max-width:1000px;margin:12px auto 0;padding:10px 14px;background:var(--revbg);color:var(--rev);border-radius:8px;font-size:.9rem;width:calc(100% - 32px)}
+main{max-width:1000px;margin:0 auto;padding:12px 16px 40px}
+[role=tablist]{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px;flex-wrap:wrap}
+[role=tab]{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;font:inherit;color:var(--mut);cursor:pointer}
+[role=tab][aria-selected=true]{color:var(--acc);border-bottom-color:var(--acc);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+label{display:block;font-weight:600;font-size:.9rem;margin:14px 0 4px}
+select,input[type=date],input[type=text],textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+@media (max-width:640px){.row{grid-template-columns:1fr}}
+button.pri,button.sec{font:inherit;padding:9px 16px;border-radius:8px;cursor:pointer;border:1px solid var(--acc)}
+button.pri{background:var(--acc);color:#fff}
+@media (prefers-color-scheme:dark){button.pri{color:#10141f}}
+button.sec{background:transparent;color:var(--acc)}
+.actions{margin-top:18px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.small{font-size:.85rem;color:var(--mut)}
+.result{margin-top:18px;border-radius:10px;padding:16px;border:1px solid var(--line)}
+.result.PEP{background:var(--pepbg)}.result.NO{background:var(--nobg)}.result.REV{background:var(--revbg)}
+.result p,.result ul{margin:8px 0}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-weight:600;font-size:.88rem;white-space:nowrap}
+.badge.PEP{background:var(--pepbg);color:var(--pep);border:1px solid var(--pep)}
+.badge.NO{background:var(--nobg);color:var(--no);border:1px solid var(--no)}
+.badge.REV{background:var(--revbg);color:var(--rev);border:1px solid var(--rev)}
+.verdict .badge{font-size:1.05rem;padding:5px 14px}
+.tablewrap{overflow-x:auto;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{background:var(--bg);position:sticky;top:0}
+tr.grp th{background:var(--card);color:var(--acc);padding-top:16px}
+details{margin-top:14px}
+a{color:var(--acc)}
+.summary{margin:14px 0 4px}
+summary{cursor:pointer;color:var(--acc);margin-top:16px}
+.cert{margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.bar{height:8px;border-radius:4px;background:var(--line);margin:6px 0;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--acc)}
+.cert ul{margin:6px 0 0;padding-left:18px}
+</style>
+
+<header>
+  <h1>Verificador PEP — Argentina</h1>
+  <p class="sub" id="normaver"></p>
+</header>
+<div class="warn"><strong>Herramienta de apoyo.</strong> Aplica la nómina de cargos de la norma, pero no reemplaza el análisis del sujeto obligado, su matriz de riesgo ni la declaración jurada del cliente. Los casos dudosos se marcan como «Revisión humana».</div>
+
+<main>
+<div role="tablist" aria-label="Secciones">
+  <button role="tab" id="tab-single" aria-selected="true">Una persona</button>
+  <button role="tab" id="tab-batch" aria-selected="false">Varias personas (CSV)</button>
+  <button role="tab" id="tab-rules" aria-selected="false">Nómina y normativa</button>
+</div>
+
+<section id="panel-single" class="card">
+  <form id="form">
+    <label for="cargotxt">Cargo o función que ocupa</label>
+    <input type="text" id="cargotxt" autocomplete="off" placeholder="Ej.: Ministro de Economía, Concejal, Juez de primera instancia…" autofocus>
+    <div id="hint" class="small" aria-live="polite"></div>
+    <div id="condwrap" hidden>
+      <label for="cond" id="condq"></label>
+      <select id="cond">
+        <option value="">No sé / sin confirmar</option>
+        <option value="si">Sí</option>
+        <option value="no">No</option>
+      </select>
+    </div>
+    <div class="actions">
+      <button class="pri" type="submit">Evaluar</button>
+      <button class="sec" type="reset">Limpiar</button>
+    </div>
+    <details id="more">
+      <summary>Más datos (opcionales: cada dato que sumes aumenta la certeza)</summary>
+      <div class="row">
+        <div>
+          <label for="scope">Ámbito del cargo</label>
+          <select id="scope">
+            <option value="auto">Detectar automáticamente</option>
+            <option value="ar">Argentina — función pública (art. 2)</option>
+            <option value="ext">Extranjero (art. 1)</option>
+            <option value="oth">Partidos, sindicatos, obras sociales, fondos públicos (art. 3)</option>
+          </select>
+        </div>
+        <div>
+          <label for="jur">Jurisdicción</label>
+          <select id="jur">
+            <option value="auto">No indicada / detectar</option>
+            <option value="nacional">Nacional</option>
+            <option value="provincial">Provincial</option>
+            <option value="municipal">Municipal</option>
+            <option value="caba">Ciudad Autónoma de Buenos Aires</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="estado">Situación en el cargo</label>
+          <select id="estado">
+            <option value="na">No indicada (asumo que sigue en el cargo)</option>
+            <option value="ej">En ejercicio</option>
+            <option value="ces">Ya cesó</option>
+          </select>
+        </div>
+        <div id="cesewrap" hidden>
+          <label for="cese">Fecha de cese</label>
+          <input type="date" id="cese">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="persona">¿A quién evaluás?</label>
+          <select id="persona">
+            <option value="self">A quien ejerce o ejerció el cargo</option>
+            <option value="fam">A un familiar o allegado de esa persona (art. 4)</option>
+          </select>
+        </div>
+        <div id="vincwrap" hidden>
+          <label for="vinc">Vínculo con la persona del cargo</label>
+          <select id="vinc"></select>
+        </div>
+      </div>
+      <label for="cargo">Elegir el inciso de la lista (en vez de escribir el cargo)</label>
+      <select id="cargo"></select>
+      <label for="refdate">Fecha de la consulta</label>
+      <input type="date" id="refdate" style="max-width:220px">
+    </details>
+  </form>
+  <div id="result" class="result" hidden aria-live="polite"></div>
+</section>
+
+<section id="panel-batch" class="card" hidden>
+  <p>Pegá un CSV (o cargá un archivo) con estas columnas: <code>nombre, documento, jurisdiccion, cargo, cumple_condicion, fecha_cese, vinculo</code>.</p>
+  <ul class="small">
+    <li><strong>cargo</strong> (lo único obligatorio): el código del inciso (<code>2e</code>, <code>1a</code>, <code>3b</code>…) o el nombre del cargo. El código es más confiable; el texto libre se marca para verificar.</li>
+    <li><strong>jurisdiccion</strong> (opcional): nacional, provincial, municipal, caba, extranjera u otras. Si la dejás vacía se infiere del cargo; con ella la certeza es mayor.</li>
+    <li><strong>cumple_condicion:</strong> sí/no, para incisos con condición (juez de primera instancia, coronel, 20% estatal, etc.).</li>
+    <li><strong>fecha_cese:</strong> vacía = se asume que sigue en el cargo (baja un poco la certeza). Formato aaaa-mm-dd o dd/mm/aaaa.</li>
+    <li><strong>vinculo:</strong> vacío si se evalúa a quien ejerce el cargo; si es un familiar o allegado, el parentesco (cónyuge, hijo, socio…). En ese caso cargo y fecha_cese son los de la persona vinculada.</li>
+  </ul>
+  <label for="csvin">CSV</label>
+  <textarea id="csvin" rows="8" placeholder="nombre,documento,jurisdiccion,cargo,cumple_condicion,fecha_cese,vinculo"></textarea>
+  <div class="actions">
+    <button class="pri" id="run" type="button">Evaluar lote</button>
+    <button class="sec" id="example" type="button">Cargar ejemplo ficticio</button>
+    <button class="sec" id="copytpl" type="button">Copiar encabezados</button>
+    <span class="small" id="tplmsg"></span>
+    <label class="small" style="margin:0;font-weight:400">o cargar archivo: <input type="file" id="file" accept=".csv,text/csv,.txt"></label>
+  </div>
+  <div id="batchout"></div>
+  <div id="outwrap" hidden>
+    <div class="actions"><button class="sec" id="copyres" type="button" hidden>Copiar resultados como CSV</button><span class="small" id="resmsg"></span></div>
+    <details><summary>Ver resultados en formato CSV</summary><textarea id="csvout" rows="6" readonly></textarea></details>
+  </div>
+</section>
+
+<section id="panel-rules" class="card" hidden>
+  <p>Cargos alcanzados por los arts. 1 a 3, y condiciones que usa esta herramienta. Las descripciones están resumidas: el texto oficial es el que rige.</p>
+  <div class="tablewrap"><table><thead><tr><th>Inc.</th><th>Cargo o función</th><th>Condición a confirmar</th><th>Jurisdicciones previstas</th></tr></thead><tbody id="rulestable"></tbody></table></div>
+  <h3>Reglas adicionales</h3>
+  <ul>
+    <li><strong>Criterio por defecto de esta herramienta:</strong> si se nombra un cargo que figura en la nómina, se considera PEP salvo que otro dato indique lo contrario (condición marcada como «no», plazo de 2 años vencido, jurisdicción que el inciso no prevé). Las condiciones de rango (p. ej. Juez o Fiscal de primera instancia, coronel) se presumen cumplidas; las de participación estatal del 20% y de manejo de fondos públicos por privados siempre se piden.</li>
+    <li><strong>Plazo:</strong> la condición dura mientras se ejerce el cargo y hasta 2 años después del cese (art. 6 de la Res. 35/2023, según Res. 192/2024).</li>
+    <li><strong>Parentesco o cercanía (art. 4):</strong> cónyuge o conviviente; padres, hijos, hermanos, suegros, yernos/nueras y cuñados; allegados con negocios asociativos, incluso informales; y otros vínculos relevantes según análisis de riesgo. Dura lo mismo que la condición de la persona vinculada.</li>
+    <li><strong>Declaración jurada (art. 8):</strong> el sujeto obligado la pide al inicio de la relación y cuando cambia la condición PEP.</li>
+    <li><strong>Límites de la herramienta:</strong> no consulta bases de datos de personas ni verifica identidades; no interpreta equivalencias dudosas (p. ej. funcionarios municipales distintos de legisladores, intendentes y vice); las normas sectoriales de cada sujeto obligado pueden agregar obligaciones.</li>
+  </ul>
+  <h3>Fuentes oficiales</h3>
+  <ul>
+    <li><a href="https://www.argentina.gob.ar/normativa/nacional/407011/texto" target="_blank" rel="noopener">Resolución UIF 192/2024 (texto oficial)</a></li>
+    <li><a href="https://servicios.infoleg.gob.ar/infolegInternet/anexos/380000-384999/380196/texact.htm" target="_blank" rel="noopener">Resolución UIF 35/2023, texto actualizado (InfoLEG)</a></li>
+    <li><a href="https://www.argentina.gob.ar/uif/personas-expuestas-politicamente" target="_blank" rel="noopener">UIF — Personas Expuestas Políticamente</a></li>
+  </ul>
+</section>
+</main>
+
+<script>
+'use strict';
+/* Motor de reglas PEP (Argentina).
+   Base: Res. UIF 35/2023, con arts. 1-4 (nómina), 6 y 8 sustituidos por Res. UIF 192/2024 (B.O. 10/12/2024).
+   Las descripciones están redactadas de forma resumida; el texto oficial es el que rige. */
+
+const NORMA = {
+  titulo: 'Res. UIF 35/2023 (texto según Res. UIF 192/2024)',
+  vigenciaDesde: '10/12/2024',
+  verificado: '13/12/2026'
+};
+
+const JURN = { nacional: 'nacional', provincial: 'provincial', municipal: 'municipal', caba: 'de la CABA' };
+const ALLJ = ['nacional', 'provincial', 'municipal', 'caba'];
+const NPC = ['nacional', 'provincial', 'caba'];
+
+const C = {
+  militar: { q: '¿El grado es coronel/comisario o superior (o equivalente)?', short: 'grado inferior a coronel/comisario o equivalente', assume: 'Se asumió grado de coronel/comisario o superior.' },
+  estatal20: { q: '¿El Estado tiene 20% o más del capital o de los votos, o ejerce control directo o indirecto?', short: 'participación estatal inferior al 20% y sin control estatal', strict: true },
+  juez: { q: '¿El cargo es Juez o Fiscal de primera instancia, o superior (o su equivalente)?', short: 'cargo inferior a Juez o Fiscal de primera instancia', assume: 'Se asumió Juez o Fiscal de primera instancia o superior (la nómina no alcanza cargos inferiores).' },
+  secretario: { q: '¿La categoría es no inferior a Secretario (o equivalente)?', short: 'categoría inferior a Secretario', assume: 'Se asumió categoría no inferior a Secretario (o interventor federal).' },
+  fondos: { q: '¿Tiene poder de control y disposición sobre el destino de fondos públicos destinados a terceros?', short: 'sin poder de control y disposición sobre fondos públicos para terceros', strict: true }
+};
+
+const RULES = [
+  // ---- Art. 1: extranjeras
+  { id: '1a', art: 1, inc: 'a', scope: 'ext', label: 'Jefe de Estado o de Gobierno, gobernador, intendente, ministro, secretario de Estado o cargo de gobierno equivalente', kw: [/jefe de (estado|gobierno)/, /primer ministro/, /\bministr[oa]\b/, /secretari[oa] de estado/, /gobernador/, /alcalde|intendente/, /presidente (de|del) (la )?(pais|republica|gobierno)/] },
+  { id: '1b', art: 1, inc: 'b', scope: 'ext', label: 'Miembro del Parlamento o Poder Legislativo (u órgano equivalente)', kw: [/parlament/, /congres/, /legislador|diputad|senador/, /poder legislativo/] },
+  { id: '1c', art: 1, inc: 'c', scope: 'ext', label: 'Juez o magistrado de tribunales superiores o de alta instancia judicial o administrativa', kw: [/\bjuez|jueza|magistrad/, /tribunal/, /corte suprema|corte constitucional/] },
+  { id: '1d', art: 1, inc: 'd', scope: 'ext', label: 'Embajador o cónsul de un país u organismo internacional', kw: [/embajador/, /consul/] },
+  { id: '1e', art: 1, inc: 'e', scope: 'ext', label: 'Autoridad, apoderado o miembro del órgano de administración o control de un partido político extranjero', kw: [/partido politico/] },
+  { id: '1f', art: 1, inc: 'f', scope: 'ext', label: 'Oficial de alto rango de fuerzas armadas o de seguridad (desde coronel/comisario o equivalente)', cond: C.militar, kw: [/coronel|comisario|brigadier|almirante|\bgeneral\b/, /fuerzas armadas|oficial de alto rango/] },
+  { id: '1g', art: 1, inc: 'g', scope: 'ext', label: 'Miembro de órganos de dirección y control de empresas de propiedad estatal', kw: [/empresa (estatal|publica|de propiedad estatal)/] },
+  { id: '1h', art: 1, inc: 'h', scope: 'ext', label: 'Miembro de dirección o control de empresas privadas o mixtas con participación estatal de 20% o más (o control estatal)', cond: C.estatal20, kw: [/participacion estatal/, /empresa mixta/] },
+  { id: '1i', art: 1, inc: 'i', scope: 'ext', label: 'Autoridad de bancos centrales y de organismos de regulación o supervisión financiera', kw: [/banco central/, /regulador financiero|supervision financiera|superintendente/] },
+  { id: '1j', art: 1, inc: 'j', scope: 'ext', label: 'Representante consular, alta gerencia, apoderado o representante legal de una organización internacional (con facultades de decisión, administración o disposición)', kw: [/organizacion internacional/, /naciones unidas|\bonu\b|\bfmi\b|banco mundial|\bbid\b/] },
+
+  // ---- Art. 2: Argentina
+  { id: '2a', art: 2, inc: 'a', scope: 'ar', jur: ['nacional'], label: 'Presidente o Vicepresidente de la Nación', kw: [/presidente de la nacion/, /vicepresidente de la nacion|vicepresidente nacional|presidente nacional/] },
+  { id: '2b', art: 2, inc: 'b', scope: 'ar', jur: ALLJ, label: 'Legislador nacional, provincial, municipal o de la CABA', kw: [/legislador|diputad|senador|concejal/] },
+  { id: '2c', art: 2, inc: 'c', scope: 'ar', jur: ['provincial', 'municipal', 'caba'], label: 'Gobernador, vicegobernador, intendente, vice-intendente, Jefe o Vicejefe de Gobierno de la CABA', kw: [/gobernador|vicegobernador/, /intendente|vice-?intendente/, /jefe de gobierno|vicejefe de gobierno/] },
+  { id: '2d', art: 2, inc: 'd', scope: 'ar', jur: NPC, label: 'Jefe de Gabinete, ministro o secretario del Poder Ejecutivo (o rango equivalente; equivalentes en provincias y CABA)', kw: [/jefe de gabinete/, /\bministr[oa]\b(?! de la corte)/, /\bsecretari[oa] (de estado|del poder ejecutivo|de la presidencia|general de la presidencia)/, /\bsecretari[oa] de [a-z ]+ (de la nacion|provincial|nacional)/] },
+  { id: '2e', art: 2, inc: 'e', scope: 'ar', jur: NPC, label: 'Poder Judicial o Ministerio Público: desde Juez o Fiscal de primera instancia (equivalentes en provincias y CABA)', cond: C.juez, kw: [/\bjuez|jueza|magistrad|camarista/, /\bfiscal\b|fiscala/, /procurador/, /ministro de la corte|corte suprema/, /defensor (oficial|general|publico)/] },
+  { id: '2f', art: 2, inc: 'f', scope: 'ar', jur: NPC, label: 'Defensor del Pueblo (nacional, provincial o de la CABA) y sus adjuntos', kw: [/defensor del pueblo/, /defensor adjunto/] },
+  { id: '2g', art: 2, inc: 'g', scope: 'ar', jur: ['nacional'], label: 'Interventor federal y sus colaboradores (categoría no inferior a Secretario o equivalente)', cond: C.secretario, kw: [/interventor/] },
+  { id: '2h', art: 2, inc: 'h', scope: 'ar', jur: ['nacional'], label: 'Síndico General de la Nación (o adjunto), Presidente o Auditor General de la AGN, o máxima autoridad de un ente regulador u órgano de control nacional', kw: [/sindico general/, /auditor general|presidente de la auditoria/, /\bsigen\b|\bagn\b/, /ente regulador/] },
+  { id: '2i', art: 2, inc: 'i', scope: 'ar', jur: NPC, label: 'Miembro del Consejo de la Magistratura o del Jurado de Enjuiciamiento (o equivalentes provinciales y de la CABA)', kw: [/consejo de la magistratura|consejero de la magistratura/, /jurado de enjuiciamiento/] },
+  { id: '2j', art: 2, inc: 'j', scope: 'ar', jur: ['nacional'], label: 'Embajador o cónsul', kw: [/embajador/, /consul/] },
+  { id: '2k', art: 2, inc: 'k', scope: 'ar', jur: NPC, label: 'Máxima autoridad de las Fuerzas Armadas, PFA, Gendarmería, Prefectura, Servicio Penitenciario Federal o PSA (equivalentes provinciales y de la CABA)', kw: [/jefe (de la )?(policia|gendarmeria|prefectura)/, /jefe del estado mayor|estado mayor (general|conjunto)/, /comisario general/, /titular de (la )?(policia|gendarmeria|prefectura)/, /jefe de las fuerzas armadas/] },
+  { id: '2l', art: 2, inc: 'l', scope: 'ar', jur: NPC, label: 'Rector o decano de universidades nacionales o provinciales', kw: [/\brector|rectora|decano|decana/] },
+  { id: '2m', art: 2, inc: 'm', scope: 'ar', jur: ALLJ, label: 'Máxima autoridad de un organismo estatal que otorga habilitaciones, permisos o concesiones, o ejerce control o poder de policía', kw: [/habilitacion|permisos?\b|concesion|poder de policia/] },
+  { id: '2n', art: 2, inc: 'n', scope: 'ar', jur: NPC, label: 'Máxima autoridad de organismos de control de servicios públicos (nacionales, provinciales o de la CABA)', kw: [/servicios publicos/] },
+
+  // ---- Art. 3: otras PEP
+  { id: '3a', art: 3, inc: 'a', scope: 'oth', label: 'Autoridad, apoderado o candidato de partidos políticos o alianzas electorales (nacional o distrital)', kw: [/partido|alianza electoral/, /candidat/] },
+  { id: '3b', art: 3, inc: 'b', scope: 'oth', label: 'Autoridad de órganos de dirección y administración de organizaciones sindicales (con capacidad de decisión, administración, control o disposición del patrimonio)', kw: [/sindicat|gremi|\bcgt\b|central de trabajadores|organizacion sindical/] },
+  { id: '3c', art: 3, inc: 'c', scope: 'oth', label: 'Autoridad, representante legal o miembro de la administración o Comisión Directiva de obras sociales (Ley 23.660)', kw: [/obra social/] },
+  { id: '3d', art: 3, inc: 'd', scope: 'oth', label: 'Persona con capacidad de decisión, administración, control o disposición del patrimonio de personas jurídicas privadas que reciben fondos públicos destinados a terceros', cond: C.fondos, kw: [/fondos publicos|subsidio/, /\bong\b|asociacion civil|fundacion/] }
+];
+
+const AMBIG = /subsecretari|\bdirector|asesor|juez de paz|prosecretari|secretari[oa] (de juzgado|letrad|de camara|judicial|de fiscalia)|jefe de (despacho|area|departamento|division)|gerente|coordinador/;
+const ALTO_RANGO = /primera instancia|camara|camarista|corte|juez federal|juez nacional|fiscal general|procurador/;
+
+/* ---------- utilidades ---------- */
+const norm = s => (s == null ? '' : String(s)).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+
+function parseDate(s) {
+  if (!s) return null;
+  s = String(s).trim();
+  let y, m, d, mt;
+  if ((mt = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) { y = +mt[1]; m = +mt[2]; d = +mt[3]; }
+  else if ((mt = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/))) { d = +mt[1]; m = +mt[2]; y = +mt[3]; }
+  else return null;
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  return dt;
+}
+const pad = n => String(n).padStart(2, '0');
+const fmt = d => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+const addYears = (d, n) => new Date(d.getFullYear() + n, d.getMonth(), d.getDate());
+
+/* ---------- evaluación ---------- */
+function evalRule(r, c) {
+  const basis = `art. ${r.art} inc. ${r.inc})`;
+  if (r.scope === 'ar') {
+    if (!c.jur) return { v: 'REV', basis, notes: ['Falta indicar la jurisdicción (nacional, provincial, municipal o CABA).'] };
+    if (!r.jur.includes(c.jur)) return { v: 'REV', basis, notes: [`Este inciso no prevé expresamente la jurisdicción ${JURN[c.jur]}. Evaluá si el cargo es equivalente o encuadra en otro inciso.`] };
+  }
+  const notes = [];
+  let ca = false;
+  if (r.cond) {
+    if (c.cond === 'no') return { v: 'NO', basis, notes: [`No cumple la condición del inciso: ${r.cond.short}.`] };
+    if (c.cond !== 'si') {
+      // Regla por defecto: si se nombra el cargo, se presume que cumple, salvo condiciones que el cargo no permite presumir
+      if (r.cond.strict) return { v: 'REV', basis, notes: [`Falta confirmar: ${r.cond.q}`] };
+      ca = true; notes.push(r.cond.assume + ' Si no fuera así, indicalo y se recalcula.');
+    }
+  }
+  let vig;
+  if (c.estado === 'ces') {
+    if (!c.cese) return { v: 'REV', basis, notes: ['Indicaste que cesó en el cargo pero falta la fecha de cese.'] };
+    if (c.cese <= c.ref) {
+      const fin = addYears(c.cese, 2);
+      if (c.ref > fin) {
+        return { v: 'NO', basis, vig: `Plazo vencido el ${fmt(fin)}`, notes: ['Pasaron más de 2 años desde el cese: la nómina ya no lo alcanza. Evaluá el riesgo residual según la política del sujeto obligado.'] };
+      }
+      vig = `Hasta el ${fmt(fin)} (2 años desde el cese del ${fmt(c.cese)})`;
+    } else {
+      vig = 'En ejercicio del cargo';
+      notes.push('La fecha de cese es posterior a la fecha de consulta: se considera en ejercicio.');
+    }
+  } else {
+    vig = 'En ejercicio del cargo';
+  }
+  notes.push(r.scope === 'ext'
+    ? 'Medidas (art. 5): para PEP extranjeras corresponde debida diligencia reforzada y aprobación del Oficial de Cumplimiento.'
+    : 'Medidas (art. 5): para PEP nacionales, las medidas reforzadas aplican si el sujeto obligado las clasifica como riesgo alto.');
+  return { v: 'PEP', basis, vig, notes, ca };
+}
+
+function evalRuleJ(r, c) {
+  if (r.scope !== 'ar' || c.jur) return evalRule(r, c);
+  // Jurisdicción no indicada: se evalúa en todas las que prevé el inciso
+  const rs = r.jur.map(j => evalRule(r, { ...c, jur: j }));
+  const vs = [...new Set(rs.map(x => x.v))];
+  if (vs.length !== 1) return { v: 'REV', basis: rs[0].basis, notes: ['Falta indicar la jurisdicción (nacional, provincial, municipal o CABA): cambia el resultado.'] };
+  if (r.jur.length === 1) return rs[0];
+  const extra = [`No se indicó jurisdicción: el resultado es el mismo en ${r.jur.map(j => JURN[j]).join(', ')}.`];
+  if (!r.jur.includes('municipal')) extra.push('Si el cargo fuera municipal, este inciso no lo prevé expresamente: revisar.');
+  return { ...rs[0], jx: r.jur.length > 1, notes: [...rs[0].notes, ...extra] };
+}
+
+function evalCargo(p) {
+  const rules = (p.ruleIds || []).map(id => RULES.find(r => r.id === id)).filter(Boolean);
+  if (!rules.length) {
+    return { v: 'NO', basis: [], vig: '', notes: ['El cargo no figura en la nómina de los arts. 1 a 3. Si podría ser equivalente a alguno de los incisos, derivalo a revisión humana.'] };
+  }
+  const res = rules.map(r => evalRuleJ(r, p));
+  const pep = res.filter(x => x.v === 'PEP');
+  const rev = res.filter(x => x.v === 'REV');
+  const pick = pep.length ? pep : (rev.length ? rev : res);
+  const uniq = a => [...new Set(a)];
+  return {
+    v: pep.length ? 'PEP' : (rev.length ? 'REV' : 'NO'),
+    basis: uniq(pick.map(x => x.basis)),
+    vig: pick[0].vig || '',
+    notes: uniq(pick.flatMap(x => x.notes)),
+    jx: pick.some(x => x.jx),
+    ca: pick.some(x => x.ca)
+  };
+}
+
+const VINC = {
+  a: 'cónyuge o conviviente',
+  b: 'padre, madre, hijo/a, hermano/a, suegro/a, yerno/nuera o cuñado/a',
+  c: 'persona allegada o cercana (vínculo de negocios asociativos, aun informal)',
+  d: 'otro vínculo relevante según análisis de riesgo'
+};
+
+function evalFamily(vinc, linked) {
+  const basis = [`art. 4 inc. ${vinc}) — ${VINC[vinc]}`];
+  if (linked.v === 'NO') {
+    return { v: 'NO', basis, vig: linked.vig, notes: ['La persona vinculada no es PEP (o su plazo venció), por lo que el vínculo no genera condición PEP.', ...linked.notes] };
+  }
+  if (linked.v === 'REV') {
+    return { v: 'REV', basis, vig: '', notes: ['Primero hay que resolver la condición de la persona vinculada.', ...linked.notes] };
+  }
+  if (vinc === 'd') {
+    return { v: 'REV', basis, vig: linked.vig, notes: ['El inciso d) depende del análisis basado en riesgo del sujeto obligado: revisión humana.'] };
+  }
+  const extra = vinc === 'c' ? ['Verificá y documentá el vínculo de negocios asociativos.'] : [];
+  return {
+    v: 'PEP',
+    basis: [...basis, `vinculada a: ${linked.basis.join(', ')}`],
+    vig: linked.vig ? `${linked.vig} (mismo plazo que la persona vinculada)` : '',
+    notes: [...extra, 'La condición dura lo mismo que la de la persona vinculada (art. 6).']
+  };
+}
+
+/* Certeza: indicador orientativo de qué tan firme es el encuadre con los datos dados (no es probabilidad legal) */
+function confidence(res, m) {
+  if (res.v === 'REV') return null;
+  const f = [];
+  if (res.v === 'NO' && !res.basis.length) {
+    return { pct: 55, factors: [['El cargo no figura en la nómina, pero puede haber una equivalencia no detectada', 'tope 55%']] };
+  }
+  let pct;
+  if (m.how === 'code') { pct = 98; f.push(['Inciso indicado por código', 'base 98%']); }
+  else if (m.how === 'list') { pct = 95; f.push(['Inciso elegido de la lista', 'base 95%']); }
+  else if (m.nrules > 1) { pct = 80; f.push(['El texto coincide con varios incisos', 'base 80%']); }
+  else { pct = 88; f.push(['Cargo reconocido por texto en un único inciso', 'base 88%']); }
+  const adj = (cond, d, why) => { if (cond) { pct += d; f.push([why, `${d}%`]); } };
+  adj(m.jx, -10, 'Jurisdicción no indicada (el resultado vale para todas las que prevé el inciso)');
+  adj(m.jurInferred, -4, 'Jurisdicción inferida del texto');
+  adj(m.condAuto, -3, 'Condición del inciso confirmada por el texto (p. ej. «primera instancia»)');
+  adj(m.ca && !m.condAuto, -5, 'Condición del inciso presumida (sin aclaración en contrario)');
+  adj(res.v === 'PEP' && m.estadoAssumed, -6, 'Se asumió que sigue en el cargo (no se indicó situación)');
+  adj(m.vinc === 'c', -10, 'Vínculo de negocios asociativos: requiere acreditación');
+  pct = Math.max(40, Math.min(99, pct));
+  return { pct, factors: f };
+}
+
+function evaluate(p) {
+  const linked = evalCargo(p);
+  const res = p.vinc ? evalFamily(p.vinc, linked) : linked;
+  res.cert = confidence(res, { how: p.how || 'list', nrules: (p.ruleIds || []).length, jx: linked.jx, ca: linked.ca, jurInferred: p.jurInferred && (p.ruleIds || []).some(id => { const r = RULES.find(x => x.id === id); return r && r.scope === 'ar' && r.jur.length > 1; }), condAuto: p.condAuto, estadoAssumed: p.estadoAssumed, vinc: p.vinc });
+  return res;
+}
+
+/* ---------- inferencias a partir del texto ---------- */
+const PAISES = /extranj|exterior|otro pais|brasil|chile|uruguay|paraguay|bolivia|peru\b|colombia|venezuela|mexico|espana|estados unidos|eeuu|francia|italia|alemania|china|rusia|reino unido|portugal|ecuador|cuba/;
+function inferJur(n) {
+  if (/\bcaba\b|ciudad (autonoma )?de buenos aires|jefe de gobierno|vicejefe/.test(n)) return 'caba';
+  if (/municip|concejal|intendente|concejo deliberante|comuna/.test(n)) return 'municipal';
+  if (/provinc|gobernador|legislatura/.test(n)) return 'provincial';
+  if (/de la nacion|nacional|federal|jefe de gabinete|embajador|consul|sigen|\bagn\b|presidente de la nacion|vicepresidente de la nacion/.test(n)) return 'nacional';
+  return null;
+}
+/* Detecta incisos a partir de un cargo escrito a mano. scope: 'auto' | 'ar' | 'ext' | 'oth' */
+function detectCargo(text, scope) {
+  const n = norm(text);
+  const out = { ids: [], amb: false, otros: [], scope: null, jur: null };
+  if (!n) return out;
+  let scopes;
+  if (!scope || scope === 'auto') { out.scope = PAISES.test(n) ? 'ext' : 'ar'; scopes = out.scope === 'ext' ? ['ext'] : ['ar', 'oth']; }
+  else { out.scope = scope; scopes = [scope]; }
+  const hit = r => r.kw.some(k => k.test(n));
+  if (!scopes.includes('ext') && AMBIG.test(n)) { out.amb = true; return out; }
+  out.ids = RULES.filter(r => scopes.includes(r.scope) && hit(r)).map(r => r.id);
+  if (!out.ids.length) out.otros = RULES.filter(r => !scopes.includes(r.scope) && hit(r)).map(r => r.id);
+  out.jur = inferJur(n);
+  return out;
+}
+
+/* ---------- CSV ---------- */
+function parseCSV(text) {
+  text = text.replace(/^﻿/, '');
+  const first = text.split(/\r?\n/, 1)[0] || '';
+  const delim = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : ',';
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+      else cur += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === delim) { row.push(cur); cur = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cur); cur = '';
+      if (row.some(x => x.trim() !== '')) rows.push(row);
+      row = [];
+    } else cur += ch;
+  }
+  row.push(cur);
+  if (row.some(x => x.trim() !== '')) rows.push(row);
+  return rows;
+}
+
+const HEADERS = {
+  nombre: /^(nombre|apellido_y_nombre|nombre_y_apellido|persona)$/,
+  documento: /^(documento|dni|cuit|cuil|doc|nro_documento)$/,
+  jurisdiccion: /^(jurisdiccion|nivel|ambito)$/,
+  cargo: /^(cargo|funcion|cargo_o_codigo|codigo)$/,
+  cumple_condicion: /^(cumple_condicion|condicion)$/,
+  fecha_cese: /^(fecha_cese|cese|fecha_de_cese)$/,
+  vinculo: /^(vinculo|vinculo_familiar|parentesco)$/
+};
+
+function rowsToObjects(rows) {
+  if (!rows.length) return [];
+  const keys = rows[0].map(h => {
+    const n = norm(h).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    return Object.keys(HEADERS).find(k => HEADERS[k].test(n)) || n;
+  });
+  return rows.slice(1).map(r => { const o = {}; keys.forEach((k, i) => { o[k] = (r[i] || '').trim(); }); return o; });
+}
+
+function jurKey(s) {
+  s = norm(s);
+  if (!s) return null;
+  if (/^nac/.test(s)) return 'nacional';
+  if (/^prov/.test(s)) return 'provincial';
+  if (/^munic/.test(s)) return 'municipal';
+  if (/^caba$|ciudad (autonoma )?de buenos aires|^gcba$/.test(s)) return 'caba';
+  if (/extranj|exterior/.test(s)) return 'ext';
+  if (/^otr|privad|gremial|partidari/.test(s)) return 'oth';
+  return undefined; // no reconocido
+}
+
+function vincKey(s) {
+  s = norm(s);
+  if (!s) return '';
+  if (/^[a-d]$/.test(s)) return s;
+  if (/conyuge|conviviente|pareja/.test(s)) return 'a';
+  if (/padre|madre|hij|herman|suegr|yerno|nuera|cunad/.test(s)) return 'b';
+  if (/allegad|socio|negocio|asociativ|cercan/.test(s)) return 'c';
+  if (/otro/.test(s)) return 'd';
+  return null;
+}
+
+function evalRow(r, ref) {
+  const base = { nombre: r.nombre || '', documento: r.documento || '' };
+  const rev = (...notes) => ({ ...base, v: 'REV', basis: '', vig: '', notes: notes.join(' '), pct: null });
+  const cargoRaw = (r.cargo || '').trim();
+  if (!cargoRaw) return rev('Sin cargo informado.');
+
+  const jk = jurKey(r.jurisdiccion);
+  if (jk === undefined) return rev(`Jurisdicción no reconocida: "${r.jurisdiccion}". Usá nacional, provincial, municipal, caba, extranjera u otras (o dejala vacía).`);
+  const vinc = vincKey(r.vinculo);
+  if (vinc === null) return rev(`Vínculo no reconocido: "${r.vinculo}".`);
+
+  const n = norm(cargoRaw);
+  const explicitJur = ['nacional', 'provincial', 'municipal', 'caba'].includes(jk);
+  let ruleIds, how, jur = explicitJur ? jk : null, jurInferred = false;
+  const mt = n.match(/^([123])\s*[-.\/ ]?\s*\(?([a-n])\)?$/);
+  if (mt) {
+    const r0 = RULES.find(x => x.id === mt[1] + mt[2]);
+    if (!r0) return rev(`Código de inciso no reconocido: "${cargoRaw}".`);
+    ruleIds = [r0.id]; how = 'code';
+  } else {
+    const d = detectCargo(cargoRaw, jk === 'ext' ? 'ext' : jk === 'oth' ? 'oth' : jk ? 'ar' : 'auto');
+    if (d.amb) return rev('Cargo de rango dudoso (p. ej. subsecretario, director, asesor, secretario judicial): evaluá equivalencia con los incisos del art. 2.');
+    if (!d.ids.length) return rev(`Cargo no reconocido automáticamente: "${cargoRaw}". Usá el código de inciso (ej. 2e) o revisalo a mano.`);
+    ruleIds = d.ids; how = 'text';
+    if (!jur && d.jur) { jur = d.jur; jurInferred = true; }
+  }
+
+  let cond = norm(r.cumple_condicion);
+  cond = /^(si|s|yes|y|1|true|verdadero)$/.test(cond) ? 'si' : /^(no|n|0|false|falso)$/.test(cond) ? 'no' : '';
+  let condAuto = false;
+  if (!cond && how === 'text' && ruleIds.includes('2e') && ALTO_RANGO.test(n)) { cond = 'si'; condAuto = true; }
+
+  let cese = null, estado = 'ej';
+  if (r.fecha_cese) {
+    cese = parseDate(r.fecha_cese);
+    if (!cese) return rev(`Fecha de cese inválida: "${r.fecha_cese}" (usá aaaa-mm-dd o dd/mm/aaaa).`);
+    estado = 'ces';
+  }
+  const res = evaluate({ ruleIds, jur, cond, estado, cese, ref, vinc, how, jurInferred, condAuto, estadoAssumed: !r.fecha_cese });
+  const notes = [...res.notes];
+  if (how === 'text') notes.unshift('Cargo detectado por texto: verificar el inciso.');
+  return { ...base, v: res.v, basis: res.basis.join(' | '), vig: res.vig, notes: notes.join(' '), pct: res.cert ? res.cert.pct : null };
+}
+
+function csvEscape(s) { s = String(s == null ? '' : s); return /[",;\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+const VERD = { PEP: 'PEP', NO: 'No PEP según nómina', REV: 'Revisión humana' };
+function resultsToCSV(results) {
+  const head = ['nombre', 'documento', 'resultado', 'certeza_pct', 'fundamento', 'vigencia', 'observaciones'];
+  const lines = [head.join(',')];
+  results.forEach(r => lines.push([r.nombre, r.documento, VERD[r.v], r.pct == null ? '' : r.pct, r.basis ? `${NORMA.titulo}, ${r.basis}` : '', r.vig, r.notes].map(csvEscape).join(',')));
+  return lines.join('\n');
+}
+
+
+</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, attrs, ...kids) => {
+  const e = document.createElement(tag);
+  Object.entries(attrs || {}).forEach(([k, v]) => { if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else e.setAttribute(k, v); });
+  kids.flat().forEach(k => { if (k != null) e.append(k.nodeType ? k : document.createTextNode(k)); });
+  return e;
+};
+const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const ICON = { PEP: '⚠', NO: '✓', REV: '?' };
+
+/* ---------- pestañas ---------- */
+const tabs = ['single', 'batch', 'rules'];
+function showTab(name) {
+  tabs.forEach(t => {
+    $('tab-' + t).setAttribute('aria-selected', t === name);
+    $('panel-' + t).hidden = t !== name;
+  });
+}
+tabs.forEach(t => $('tab-' + t).addEventListener('click', () => showTab(t)));
+
+/* ---------- fecha de consulta (compartida) ---------- */
+$('refdate').value = todayISO();
+const getRef = () => parseDate($('refdate').value) || new Date();
+
+/* ---------- formulario individual ---------- */
+const bandOf = p => p >= 85 ? 'Alta' : p >= 65 ? 'Media' : 'Baja';
+let det = { ids: [], amb: false, otros: [], jur: null };
+const ruleName = id => { const r = RULES.find(x => x.id === id); return `art. ${r.art} inc. ${r.inc}) — ${r.label}`; };
+
+function fillList() {
+  const sel = $('cargo');
+  sel.innerHTML = '';
+  sel.append(el('option', { value: '', text: '— usar el cargo escrito arriba —' }));
+  const g = { ext: 'Art. 1 — Extranjeras', ar: 'Art. 2 — Argentina', oth: 'Art. 3 — Otras' };
+  ['ar', 'ext', 'oth'].forEach(s => {
+    const og = el('optgroup', { label: g[s] });
+    RULES.filter(r => r.scope === s).forEach(r => og.append(el('option', { value: r.id, text: `Inc. ${r.inc}) ${r.label}` })));
+    sel.append(og);
+  });
+}
+function currentIds() {
+  if ($('cargo').value) return [$('cargo').value];
+  return $('cargotxt').value.trim() ? det.ids : [];
+}
+function onCond() {
+  const rs = currentIds().map(id => RULES.find(x => x.id === id)).filter(r => r && r.cond);
+  $('condwrap').hidden = !rs.length;
+  if (rs.length) {
+    $('condq').textContent = rs[0].cond.q;
+    $('cond').options[0].text = rs[0].cond.strict ? 'No sé / sin confirmar' : 'Sin aclaración (se asume que sí)';
+  }
+}
+function onText() {
+  const txt = $('cargotxt').value.trim();
+  const hint = $('hint');
+  if (txt) $('cargo').value = '';
+  if (!txt) { det = { ids: [], amb: false, otros: [], jur: null }; hint.textContent = ''; onCond(); return; }
+  det = detectCargo(txt, $('scope').value);
+  if (det.amb) hint.textContent = 'Cargo de rango dudoso (p. ej. subsecretario, director, asesor, secretario judicial): no se asigna inciso automáticamente; irá a revisión humana.';
+  else if (det.ids.length) hint.textContent = 'Detectado → ' + det.ids.map(ruleName).join('  |  ') + (det.jur ? `  · jurisdicción inferida: ${JURN[det.jur]}` : '');
+  else if (det.otros.length) hint.textContent = 'No coincide con el ámbito elegido; parece del ámbito de: ' + det.otros.map(ruleName).join('  |  ') + '.';
+  else hint.textContent = 'No reconocí ese cargo en la nómina. Si es equivalente a algún inciso, elegilo de la lista (en «Más datos»).';
+  onCond();
+}
+function onEstado() { $('cesewrap').hidden = $('estado').value !== 'ces'; }
+function onPersona() { $('vincwrap').hidden = $('persona').value !== 'fam'; }
+$('cargotxt').addEventListener('input', onText);
+$('scope').addEventListener('change', onText);
+$('cargo').addEventListener('change', () => { if ($('cargo').value) { $('cargotxt').value = ''; $('hint').textContent = 'Inciso elegido de la lista → ' + ruleName($('cargo').value); } else onText(); onCond(); });
+$('estado').addEventListener('change', onEstado);
+$('persona').addEventListener('change', onPersona);
+Object.entries(VINC).forEach(([k, v]) => $('vinc').append(el('option', { value: k, text: `${k}) ${v}` })));
+
+function badge(v) { return el('span', { class: 'badge ' + v }, el('span', { 'aria-hidden': 'true', text: ICON[v] }), ' ', VERD[v]); }
+
+function certBlock(res) {
+  if (!res.cert) return el('p', { class: 'small' }, 'Certeza: no determinable con los datos ingresados. Completá lo que se pide en las observaciones y volvé a evaluar.');
+  const { pct, factors } = res.cert;
+  return el('div', { class: 'cert' },
+    el('strong', { text: `Certeza del encuadre: ${pct}% (${bandOf(pct)})` }),
+    el('div', { class: 'bar', role: 'img', 'aria-label': `${pct}%` }, el('i', { style: `width:${pct}%` })),
+    el('details', {}, el('summary', { text: 'Cómo se calcula' }),
+      el('ul', {}, factors.map(([why, d]) => el('li', { text: `${why} (${d})` }))),
+      el('p', { class: 'small', text: 'Indicador orientativo de qué tan firme es el encuadre con los datos dados. No es una probabilidad legal ni reemplaza el criterio del analista.' })));
+}
+
+function renderResult(res, txt) {
+  const box = $('result');
+  box.innerHTML = '';
+  box.className = 'result ' + res.v;
+  box.append(el('div', { class: 'verdict' }, badge(res.v)));
+  if (txt && !res.notes.some(n => n.includes(txt))) box.append(el('p', {}, el('strong', { text: 'Cargo ingresado: ' }), txt));
+  box.append(certBlock(res));
+  if (res.basis.length) box.append(el('p', {}, el('strong', { text: 'Fundamento: ' }), `${NORMA.titulo}, ${res.basis.join('; ')}.`));
+  if (res.vig) box.append(el('p', {}, el('strong', { text: 'Vigencia de la condición: ' }), res.vig));
+  if (res.notes.length) box.append(el('ul', {}, res.notes.map(n => el('li', { text: n }))));
+  box.append(el('p', { class: 'small' }, `Consulta con fecha ${fmt(getRef())}. Herramienta de apoyo: la determinación final corresponde al sujeto obligado.`));
+  box.hidden = false;
+  box.scrollIntoView({ block: 'nearest' });
+}
+
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  const txt = $('cargotxt').value.trim();
+  const listId = $('cargo').value;
+  if (!txt && !listId) { renderResult({ v: 'REV', basis: [], vig: '', notes: ['Escribí el cargo que ocupa la persona.'], cert: null }); return; }
+  if (txt && det.amb) { renderResult({ v: 'REV', basis: [], vig: '', notes: [`Cargo ingresado: "${txt}".`, 'Es un cargo de rango dudoso: evaluá si es equivalente a algún inciso del art. 2 (p. ej. d, e o g).'], cert: null }, txt); return; }
+  if (txt && !det.ids.length) {
+    const alt = det.otros.length ? ' Parece de otro ámbito: revisá «Ámbito del cargo» en «Más datos».' : '';
+    renderResult({ v: 'REV', basis: [], vig: '', notes: [`No pude asociar "${txt}" a ningún inciso de la nómina.${alt} Si es equivalente a alguno, elegilo de la lista; si no figura, no está incluido en los arts. 1 a 3.`], cert: null }, txt); return;
+  }
+  const estSel = $('estado').value;
+  let cese = null;
+  if (estSel === 'ces') {
+    cese = parseDate($('cese').value);
+    if (!cese) { renderResult({ v: 'REV', basis: [], vig: '', notes: ['Indicaste que cesó: falta una fecha de cese válida.'], cert: null }); return; }
+  }
+  const ids = currentIds();
+  const jsel = $('jur').value;
+  const jur = jsel !== 'auto' ? jsel : (listId ? null : det.jur);
+  let cond = $('cond').value, condAuto = false;
+  if (!cond && !listId && ids.includes('2e') && ALTO_RANGO.test(norm(txt))) { cond = 'si'; condAuto = true; }
+  renderResult(evaluate({
+    ruleIds: ids, jur, cond, condAuto, estado: estSel === 'ces' ? 'ces' : 'ej', cese, ref: getRef(),
+    estadoAssumed: estSel === 'na', how: listId ? 'list' : 'text', jurInferred: jsel === 'auto' && !listId && !!det.jur,
+    vinc: $('persona').value === 'fam' ? $('vinc').value : ''
+  }), listId ? '' : txt);
+});
+$('form').addEventListener('reset', () => setTimeout(() => { onText(); onEstado(); onPersona(); $('hint').textContent = ''; $('result').hidden = true; }, 0));
+
+/* ---------- lote CSV ---------- */
+const TEMPLATE = 'nombre,documento,jurisdiccion,cargo,cumple_condicion,fecha_cese,vinculo\n';
+const EXAMPLE = TEMPLATE +
+  'Persona Ejemplo 1,,nacional,Ministro de Economía,,,\n' +
+  'Persona Ejemplo 2,,provincial,Juez de primera instancia,,2023-05-10,\n' +
+  'Persona Ejemplo 3,,municipal,Concejal,,,\n' +
+  'Persona Ejemplo 4,,provincial,2e,no,,\n' +
+  'Persona Ejemplo 5,,provincial,Subsecretario de Salud,,,\n' +
+  'Persona Ejemplo 6,,extranjera,1a,,2025-02-01,\n' +
+  'Persona Ejemplo 7,,nacional,Ministro,,2026-03-01,cónyuge\n' +
+  'Persona Ejemplo 8,,otras,3b,,,\n';
+
+let lastResults = [];
+function runBatch() {
+  const text = $('csvin').value;
+  const out = $('batchout');
+  out.innerHTML = '';
+  if (!text.trim()) { out.append(el('p', { class: 'small', text: 'Pegá o cargá un CSV primero.' })); return; }
+  const objs = rowsToObjects(parseCSV(text));
+  if (!objs.length) { out.append(el('p', { class: 'small', text: 'No encontré filas de datos (la primera fila debe ser el encabezado).' })); return; }
+  const ref = getRef();
+  lastResults = objs.map(o => evalRow(o, ref));
+  const cnt = { PEP: 0, REV: 0, NO: 0 };
+  lastResults.forEach(r => cnt[r.v]++);
+  out.append(el('p', { class: 'summary' },
+    el('span', { class: 'badge PEP', text: `PEP: ${cnt.PEP}` }), ' ',
+    el('span', { class: 'badge REV', text: `Revisión humana: ${cnt.REV}` }), ' ',
+    el('span', { class: 'badge NO', text: `No PEP según nómina: ${cnt.NO}` }), ` · ${lastResults.length} filas · consulta al ${fmt(ref)}`));
+  const tbl = el('table', {},
+    el('thead', {}, el('tr', {}, ['Nombre', 'Documento', 'Resultado', 'Certeza', 'Fundamento', 'Vigencia', 'Observaciones'].map(h => el('th', { text: h })))),
+    el('tbody', {}, lastResults.map(r => el('tr', {},
+      el('td', { text: r.nombre }), el('td', { text: r.documento }), el('td', {}, badge(r.v)), el('td', { text: r.pct == null ? '—' : `${r.pct}% (${bandOf(r.pct)})` }),
+      el('td', { text: r.basis }), el('td', { text: r.vig }), el('td', { text: r.notes })))));
+  out.append(el('div', { class: 'tablewrap' }, tbl));
+  $('copyres').hidden = false;
+  $('csvout').value = resultsToCSV(lastResults);
+  $('outwrap').hidden = false;
+}
+$('run').addEventListener('click', runBatch);
+$('example').addEventListener('click', () => { $('csvin').value = EXAMPLE; runBatch(); });
+async function copy(text, msgId) {
+  const m = $(msgId);
+  try { await navigator.clipboard.writeText(text); m.textContent = 'Copiado.'; }
+  catch (e) { m.textContent = 'No pude copiar automáticamente: seleccioná el texto del cuadro y copialo con Ctrl+C.'; }
+  setTimeout(() => { m.textContent = ''; }, 4000);
+}
+$('copytpl').addEventListener('click', () => copy(TEMPLATE, 'tplmsg'));
+$('copyres').addEventListener('click', () => { $('csvout').select(); copy($('csvout').value, 'resmsg'); });
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const buf = await f.arrayBuffer();
+  let txt;
+  try { txt = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch (_) { txt = new TextDecoder('windows-1252').decode(buf); }
+  $('csvin').value = txt;
+  runBatch();
+});
+
+/* ---------- pestaña normativa ---------- */
+const tb = $('rulestable');
+const grupos = { ext: 'Art. 1 — PEP extranjeras', ar: 'Art. 2 — Nacionales, provinciales, municipales y de la CABA', oth: 'Art. 3 — Otras PEP' };
+['ext', 'ar', 'oth'].forEach(s => {
+  tb.append(el('tr', { class: 'grp' }, el('th', { colspan: '4', text: grupos[s] })));
+  RULES.filter(r => r.scope === s).forEach(r => tb.append(el('tr', {},
+    el('td', { text: `${r.art}${r.inc})` }), el('td', { text: r.label }),
+    el('td', { text: r.cond ? r.cond.q : '—' }),
+    el('td', { text: r.jur ? r.jur.map(j => JURN[j]).join(', ') : '—' }))));
+});
+$('normaver').textContent = `${NORMA.titulo}. Vigente desde el ${NORMA.vigenciaDesde}. Última verificación de cambios normativos: ${NORMA.verificado}.`;
+
+fillList(); onText(); onEstado(); onPersona();
+
+</script>
+</body>
+</html>
